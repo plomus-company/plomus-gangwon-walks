@@ -1,0 +1,49 @@
+{
+  "slug": "gangwon",
+  "name": "강원",
+  "en": "GANGWON",
+  "tag": "설악의 바위 능선에서 경포의 달빛까지",
+  "places": [
+    {
+      "name": "설악산 울산바위",
+      "en": "Ulsanbawi Rock",
+      "theme": "mountain",
+      "model": "rock",
+      "time": "morning",
+      "item": "바위 배지",
+      "fact": "아침 햇살이 닿는 바위 능선을 따라가 보세요. 울산바위 정상에서는 설악산의 대청봉이 보여요.",
+      "question": "울산바위에서 바라볼 수 있는 설악산 봉우리는 어디일까요?",
+      "answers": ["천왕봉", "대청봉", "비로봉"],
+      "correct": 1
+    },
+    {
+      "name": "대관령 삼양라운드힐",
+      "en": "Samyang Roundhill",
+      "theme": "mountain",
+      "model": "windmill",
+      "time": "dusk",
+      "item": "바람개비",
+      "fact": "노을이 번지는 목초지 너머로 긴 날개가 돌아요. 대관령의 바람으로 전기를 만드는 풍력 발전기예요.",
+      "question": "목장 언덕 위 발전기의 날개를 돌리는 힘은 무엇일까요?",
+      "answers": ["바람", "파도", "물살"],
+      "correct": 0
+    },
+    {
+      "name": "경포호",
+      "en": "Gyeongpo Lake",
+      "theme": "river",
+      "model": "lake",
+      "time": "night",
+      "item": "달빛 책갈피",
+      "fact": "달빛 아래 경포호 둘레길에서 비석을 찾아보세요. 허균의 소설 『홍길동전』 이야기가 새겨져 있어요.",
+      "question": "경포호 둘레길 비석에 등장하는 소설 속 주인공은 누구일까요?",
+      "answers": ["심청", "성춘향", "홍길동"],
+      "correct": 2
+    }
+  ],
+  "sources": [
+    "https://korean.visitkorea.or.kr/detail/ms_detail.do?cotid=9b5e6b7e-3dd5-4e1b-871e-639a7d5cbfd8",
+    "https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=716b95cb-ce37-4c9d-b57b-20460950cccc",
+    "https://korean.visitkorea.or.kr/detail/rem_detail.do?cotid=9e0780fc-f249-4ea6-be85-4a27105f6163"
+  ]
+}
