@@ -84,14 +84,18 @@ function expeditionWalker(scene,swatch){
  function form(parent,col,x,y,z,profile,n=gl?16:9){
   const sewn=[coat,pack,trousers,leather,hat].includes(col)
   const cloth=sewn&&col!==leather
-  if(cloth&&gl)n=Math.max(n,21)
+  // Use fewer subdivisions on fingers and narrow straps. Preserve hat silhouette.
+  if(cloth&&gl)n=Math.max(n,budget.tier===2?21:16)
+  if(!cloth&&n<=16&&profile.length===5)n=gl?10:6
+  if(col===sole&&!gl)n=10
   if(cloth&&profile.length>=5){
    const rings=[]
    profile.forEach((r,i)=>{
     if(i&&r[0]-profile[i-1][0]>.074){
      const p=profile[i-1]
-     for(let k=1;k<=3;k++){
-      const t=k/4
+     const divisions=gl?(budget.tier===2?4:3):2
+     for(let k=1;k<divisions;k++){
+      const t=k/divisions
       rings.push([0,1,2,3].map(j=>((p[j]||0)*(1-t)+(r[j]||0)*t)))
      }
     }
@@ -225,34 +229,76 @@ function expeditionWalker(scene,swatch){
   }
   for(let f=-1;f<=1;f++)bar(chest,0x344444,.162+f*.028,.184,.211,.008,.103,.011)
  }
+ // A woven chevron, reflective sleeve panels and the elastic pocket cords
+ // share existing accessory batches. Keep the low cost renderer lightweight.
+ for(const s of [-1,1]){
+  bar(chest,0xe2ad56,s*.041,.403,.305,.095,.016,.014).rotation.z=s*.41
+  bar(chest,0xf1dcb9,s*.043,.434,.302,.096,.012,.013).rotation.z=s*.41
+  bar(chest,0x1d2d32,s*.005,.176,.305,.177,.009,.009).rotation.z=s*.55
+  if(gl){
+   for(const h of [.146,.207])bar(chest,0xb7a477,s*.082,h,.303,.021,.018,.011)
+   bar(chest,0xd9b77d,s*.075,.053,.287,.122,.008,.01)
+  }
+ }
+ for(const {arm} of rig)form(arm,0xe3d7bc,0,-.16,0,[[0,.085,.094],[.01,.084,.093]],10)
  const castFootprint=travellingShadow(root,body,chest,headNode,rig)
  root.userData.colorize=colors=>parts.forEach(([m,k])=>m.color.set(colors[k]).multiplyScalar(m.userData.bound?1.93:1))
+ // stance21, forward is -Z. During support the heel, sole and toe pivot
+ // at the travelled distance. Swing is a Hermite return with matched velocity.
+ const hip=new T.Vector3(),rotation=new T.Quaternion(),local=new T.Quaternion()
+ const axes=new T.Euler(0,0,0,'ZXY'),tau=2*Math.PI
+ const ease=x=>x<=0?0:x>=1?1:x*x*(3-2*x)
  root.userData.stride=(phase,motion,slope=0)=>{
-  const sn=Math.sin(phase),cs=Math.cos(phase)
-  // The load transfers over the supporting foot. Project both heel and
-  // toe against the grade, and shorten the step when climbing.
-  const grade=Math.atan(slope),step=motion*Math.max(.21,.343-.42*Math.abs(grade))
-  const stride=step*sn
-  const roll=-.031*cs*motion
-  const rest=.922-.044*sn*sn*motion
-  const back=Math.sqrt(.835**2-stride**2)+.102-Math.abs(slope*stride)
-  body.position.set(-.034*cs*motion,Math.min(rest,back),0)
-  body.rotation.y=.115*sn*motion;body.rotation.z=roll
-  chest.rotation.y=-.219*sn*motion
-  chest.rotation.z=.061*cs*motion;chest.rotation.x=-.054-(.051+.29*grade)*motion
-  headNode.rotation.y=.083*sn*motion;headNode.rotation.x=.057+(.028+.21*grade)*motion
-  headNode.rotation.z=-.021*cs*motion
-  for(const {s,thigh,shin,boot,arm,fore} of rig){
-   const turn=s*sn*motion,sw=Math.max(0,cs*s)*motion
-   const pitch=.24*turn**3-.26*sw,start=pitch<0?.203:.083
-   const clearance=.102*Math.cos(pitch)+start*Math.abs(Math.sin(pitch))
-   const reach=stride*s,high=body.position.y+s*.097*roll-clearance-sw*sw*.116-reach*slope
-   const bend=Math.acos(Math.max(-1,Math.min(1,(high*high+reach*reach-.429**2-.409**2)/(2*.429*.409))))
-   thigh.rotation.x=Math.atan2(reach,high)+Math.atan2(.409*Math.sin(bend),.429+.409*Math.cos(bend))
-   shin.rotation.x=-bend;boot.rotation.x=-thigh.rotation.x+bend+grade+pitch
-   arm.rotation.x=-.355*turn-.085+.04*cs*s*motion
-   fore.rotation.x=.245+motion*(.215+.17*grade)-.13*turn
-   fore.rotation.y=-s*(.17+.08*sw)
+  const sn=Math.sin(phase),cs=Math.cos(phase),tilt=Math.atan(slope)
+  const distance=.385*motion/(1+.5*Math.min(.25,Math.abs(slope)))
+  const drift=.031*cs*motion
+  body.position.x=-drift
+  body.rotation.set(0,.115*sn*motion,-drift)
+  chest.rotation.y=-.207*sn*motion+.022*cs*motion
+  chest.rotation.z=1.78*drift
+  chest.rotation.x=-.054-(.055+.34*tilt+.011*Math.sin(2*phase))*motion
+  headNode.rotation.y=(.075*sn-.023*cs)*motion
+  headNode.rotation.x=.057+(.028+.25*tilt+.008*Math.sin(2*phase-.33))*motion
+  headNode.rotation.z=-.71*drift
+  // Ease into each extension limit without snapping a knee straight.
+  const heel=.21+Math.min(.21,Math.max(0,-tilt)*.85)
+  let pelvis=.926-motion*(.012+.047*sn*sn+Math.min(.024,Math.max(0,-tilt)*.10))
+  for(const leg of rig){
+   const u=phase/tau+(leg.s>0?.75:.25),t=2*(u-Math.floor(u))
+   const swing=t>1,tick=t-1
+   const stride=swing?-1+2*tick*(tick*(6-4*tick)-1):1-2*t
+   const pitch=motion*(swing?-.42+(.42+heel)*ease(tick/.88):heel*(1-ease(t/.23))-.42*ease((t-.63)/.37))
+   const h=Math.sin(pitch),c=Math.cos(pitch),pivot=pitch>0?.083:-.203
+   const front=distance*stride+pivot*(c-1)-.10*h
+   const air=swing?Math.sin(Math.PI*tick)**2*motion*(.095+Math.max(0,tilt)*.16):0
+   // Include tread depth when the sole is flat, heel rim at heel strike.
+   const clearance=Math.max(.10*c+pivot*h,.106*c+(pitch>0?.041:-.179)*h)/Math.cos(tilt)
+   hip.copy(leg.thigh.position).applyQuaternion(body.quaternion)
+   leg.up=front*slope+clearance+air-hip.y
+   leg.reach=front+hip.z
+   leg.side=leg.s*.093-hip.x-body.position.x
+   leg.angle=pitch+tilt
+   const limit=leg.up+Math.sqrt(Math.max(0,.836**2-leg.reach**2-leg.side**2))
+   const overlap=Math.max(0,.025-Math.abs(limit-pelvis))
+   pelvis=Math.min(pelvis,limit)-overlap*overlap/.1
+  }
+  body.position.y=pelvis
+  local.copy(body.quaternion).invert()
+  for(const leg of rig){
+   const {s,thigh,shin,boot,arm,fore,side,reach}=leg,down=pelvis-leg.up
+   const vertical=Math.hypot(down,side)
+   const bend=Math.acos(Math.max(-1,Math.min(1,(vertical**2+reach**2-.429**2-.409**2)/(2*.429*.409))))
+   const lift=Math.atan2(reach,vertical)+Math.atan2(.409*Math.sin(bend),.429+.409*Math.cos(bend))
+   rotation.setFromEuler(axes.set(lift,0,Math.atan2(side,down)))
+   thigh.quaternion.multiplyQuaternions(local,rotation)
+   shin.rotation.x=-bend
+   rotation.multiply(shin.quaternion).invert()
+   boot.quaternion.setFromEuler(axes.set(leg.angle,0,0)).premultiply(rotation)
+   const turn=s*sn*motion
+   arm.rotation.x=-.355*turn-.085+.061*cs*s*motion
+   arm.rotation.z=s*(.107+.027*motion*(1-sn*sn))
+   fore.rotation.x=.245+motion*(.215+.17*tilt)-.13*turn-.045*s*cs*motion
+   fore.rotation.y=-s*(.17+.08*Math.max(0,cs*s)*motion)
   }
   if(root.visible)castFootprint(slope)
  }
@@ -627,18 +673,40 @@ function detail8(model){
 function study8(model){
  const {sin,cos,abs,PI}=Math
  if(model==='rock'&&D.slug==='gangwon'){
+  // Ink-blue layers seen through the saddles. Their short-range
+  // silhouettes give way to the surveyed horizon beyond the scene.
+  for(const back of [0,1]){
+   grid3(84,3,(k,j)=>{
+    const x=k-42,t=j/3,q=x+back*23
+    const ridge=10+back*4+3.7*sin(q*.28)+1.45*cos(q*.87)+.58*sin(q*2.87)
+    return [x,t*ridge-1,-6-back*11-t*6+.9*cos(q*.57),back?0x82969c:0x4d6768,.62+t*.47]
+   },true)
+  }
   // Interlocking pale slabs narrowing to tilted crowns.
   const cnt=gl?22:13
   for(let j=-5;j<=5;j++){
-   const u=j*3.87,h=9.2+6.37*Math.exp(-u*u*.012)+1.82*cos(j*2.3)
+   const u=j*3.87,h=8.9+6.14*Math.exp(-u*u*.012)+1.82*cos(j*2.3)-(j===-2?3.4:j===3?3:0)
    grid3(cnt,9,(k,l)=>{
     const a=2*PI*k/cnt,t=l/9,b=Math.pow(1-t**5,.345)
-    const r=b*(1+.14*sin(3*a+j)+.081*cos(6*a+t*1.72)+.074*cos(8*t+j)+.076*sin(k*13+t*3+j))
+    const r=b*(1+.14*sin(3*a+j)+.081*cos(6*a+t*1.72)+.074*cos(8*t+j)+.076*sin((k%cnt)*13+t*3+j))
     return [u+3.31*cos(a)*r-t*(1.16+1.56*cos(j)),h*t-.36+.94*r*sin(a+2*t)*cos(7*t+j),
      .6*sin(j*3)+r*4.48*sin(a),[0xc0a88f,0xc9b399,0xaea293][(j+6)%3],
-     .6+.42*t+.16*sin(3*a+t)+.055*sin(17*l+k)]
+     (.49+.57*t+.15*sin(3*a+t)+.044*sin(17*l+k%cnt))*
+       (1-.42*Math.max(0,cos(a*7+.8*t+j))**6)]
    },false,3)
    fir(u+.67,.05,4.2,2.93+1.41*sin(j))
+   // Compact windswept pines rooted in the scree.
+   const z=6.55+.51*cos(j),height=1.9+.87*cos(j*3.3)
+   for(const k of [-1,0,1]){
+    const x=u+1.07*k,h=height+.5*cos(6*j+k),y=rolling(x,z)-.23
+    cyl(0x4f382d,x,y+h*.46,z,.053,h,.46,6)
+    for(let i=0;i<3;i++){
+     const dx=.36*h*sin(j+i*3.17)*(1-i*.36)
+     const b=y+h*(.48+i*.2)
+     line(0x513e35,[x,b,z],[x+dx,b+.28,z+.12],.058)
+     canopy(x+dx,b+.34,z+.14,h*(.96-i*.15),h*.43,0,i%2)
+    }
+   }
   }
   return true
  }
